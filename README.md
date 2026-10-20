@@ -385,7 +385,7 @@ which is the first thing to check if a download ever fails again: that status
 comes from storage-api via the proxy. Verified in Chromium against a mock
 storage server (Cyrillic name, a name with `& + % # ( )`, a 500 response), and
 confirmed working in the installed PWA on 2026-10-20 (a `.docx` downloads under
-its real name).
+its real name; PDFs, which still use `window.open`, open fine there too).
 
 ---
 
@@ -835,8 +835,6 @@ fresh stack:**
 
 ## Possible next steps (not yet done)
 
-- If PDFs also misbehave in the installed PWA, route them through
-  `downloadAttachment()` too (or an in-app viewer) instead of `window.open`
 - Message editing UI (the DB schema and RLS policies already support it —
   `edited_at` column, update policy scoped to the sender — just no UI wired
   up yet; deletion and replies are already shipped, see "Deleting messages"
