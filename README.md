@@ -17,7 +17,9 @@ Shipped 2026-10-15: in-chat image previews and a full-screen viewer with swipe
 between a message's pictures (see "Image previews"). Previews were checked in
 the live app; the swipe gestures were only verified with a Chromium
 touch-emulation harness, not yet on a real phone. The Docker image is on Node 22
-(gotcha #13).
+(gotcha #13). Shipped 2026-10-20: non-PDF attachments (Word, Excel, ZIP, …)
+download in-page instead of via a popup, which had silently failed in the
+installed PWA — verified working (gotcha #14).
 
 ---
 
@@ -381,8 +383,9 @@ used. The whole file is held in memory while downloading (fine under the 50 MB
 bucket limit). Failures show an alert with the HTTP status (e.g. `(HTTP 500)`),
 which is the first thing to check if a download ever fails again: that status
 comes from storage-api via the proxy. Verified in Chromium against a mock
-storage server (Cyrillic name, a name with `& + % # ( )`, a 500 response); not
-yet confirmed in the installed PWA on a real machine.
+storage server (Cyrillic name, a name with `& + % # ( )`, a 500 response), and
+confirmed working in the installed PWA on 2026-10-20 (a `.docx` downloads under
+its real name).
 
 ---
 
