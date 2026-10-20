@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Attachment } from "@/lib/types";
+import { downloadAttachment, isViewableInBrowser } from "@/lib/attachments";
+import { useLanguage } from "@/lib/i18n/LanguageProvider";
 
 function formatSize(bytes: number | null) {
   if (!bytes) return "";
@@ -13,19 +15,27 @@ function formatSize(bytes: number | null) {
 
 export default function AttachmentLink({ attachment }: { attachment: Attachment }) {
   const supabase = createClient();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
 
   async function handleClick() {
     setLoading(true);
     try {
-      const { data, error } = await supabase.storage
-        .from("attachments")
-        .createSignedUrl(attachment.storage_path, 60);
-      if (error || !data) throw error;
-      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+      if (isViewableInBrowser(attachment)) {
+        // PDFs open in a new tab, where the browser's own viewer shows them.
+        const { data, error } = await supabase.storage
+          .from("attachments")
+          .createSignedUrl(attachment.storage_path, 60);
+        if (error || !data) throw error;
+        window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+      } else {
+        // Everything else (Word, Excel, ZIP, …) is downloaded in-page.
+        await downloadAttachment(attachment);
+      }
     } catch (err) {
       console.error(err);
-      alert("Couldn't get a download link for this file.");
+      const detail = err instanceof Error && err.message ? `\n(${err.message})` : "";
+      alert(`${t("downloadFailed")}${detail}`);
     } finally {
       setLoading(false);
     }

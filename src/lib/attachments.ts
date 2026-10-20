@@ -48,3 +48,41 @@ export function getSignedImageUrl(path: string): Promise<string> {
   pending.set(path, request);
   return request;
 }
+
+// Files a browser can show itself in a tab (opened with window.open). Anything
+// else — Word, Excel, ZIP, … — can't be displayed, so a popup would just have
+// to start a download from a window that has no user gesture, which browsers
+// (and installed-PWA windows especially) often block silently. Those are
+// downloaded in-page instead, see downloadAttachment().
+export function isViewableInBrowser(a: Attachment): boolean {
+  return a.content_type === "application/pdf" || /\.pdf$/i.test(a.file_name);
+}
+
+// Download a file under its real, human-readable name without opening a
+// window: fetch it through a short-lived signed URL (same-origin via the
+// /supabase proxy, so no CORS), then save the blob with an <a download>. The
+// name is set here on the client, so it doesn't depend on the storage server's
+// Content-Disposition handling of non-ASCII (Cyrillic) names. Throws on any
+// failure; the message includes the HTTP status for easier diagnosis.
+export async function downloadAttachment(a: Attachment): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase.storage
+    .from("attachments")
+    .createSignedUrl(a.storage_path, 60);
+  if (error || !data) throw error ?? new Error("No signed URL returned");
+
+  const res = await fetch(data.signedUrl);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const blob = await res.blob();
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = a.file_name;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Give the browser time to start reading the blob before releasing it.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}

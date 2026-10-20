@@ -359,6 +359,31 @@ The image is built `FROM node:22-slim` (all three Dockerfile stages): on Node 20
 client creation. A production build passes on Node 22; if Coolify ever builds on
 an older base again that warning returns.
 
+### 14. Non-PDF attachments are downloaded in-page, not opened in a popup
+
+Clicking a Word/Excel/ZIP attachment used to do `window.open(signedUrl,
+"_blank", "noopener")` after awaiting the signed URL. A PDF survives that (the
+new tab can *display* it), but a `.docx` can't be displayed, so the popup has to
+start a download from a window with no user gesture — which browsers, and
+installed-PWA windows in particular, block or drop silently (reported
+2026-10-20: a `.docx` in the installed app could neither be opened nor
+downloaded, and no error appeared).
+
+**Fix implemented:** `AttachmentLink.tsx` branches on `isViewableInBrowser()`
+(PDFs only → still `window.open`, the browser's viewer shows them). Everything
+else goes through `downloadAttachment()` in `src/lib/attachments.ts`: get a 60 s
+signed URL, `fetch()` it (same-origin through the `/supabase` proxy, so no
+CORS), turn the response into a blob and save it with `<a download="<real
+name>">`. No new window is opened, and the saved name is set on the client, so
+it doesn't depend on how the storage server writes `Content-Disposition` for
+non-ASCII (Cyrillic) names — the reason `createSignedUrl(…, { download })` isn't
+used. The whole file is held in memory while downloading (fine under the 50 MB
+bucket limit). Failures show an alert with the HTTP status (e.g. `(HTTP 500)`),
+which is the first thing to check if a download ever fails again: that status
+comes from storage-api via the proxy. Verified in Chromium against a mock
+storage server (Cyrillic name, a name with `& + % # ( )`, a 500 response); not
+yet confirmed in the installed PWA on a real machine.
+
 ---
 
 ## Database schema
@@ -542,7 +567,7 @@ src/
     translations.ts         — en/ru string dictionary (see gotcha #9)
     LanguageProvider.tsx    — context provider: locale, setLocale, t()
   lib/storage.ts            — safeStorageKey(): ASCII-only Storage object keys (see gotcha #11)
-  lib/attachments.ts        — isImageAttachment() + cached signed URLs for pictures (see Image previews below)
+  lib/attachments.ts        — isImageAttachment(), cached signed URLs for pictures, downloadAttachment() (gotcha #14)
   lib/push.ts                — Web Push client helpers (VAPID key decoding, feature detection)
 supabase/migrations/
   0001_init.sql            — full schema, RLS policies, attachments storage bucket
@@ -669,8 +694,8 @@ pictures inside the bubble instead of file rows, Telegram-style. Other files
   fades while dragging). Pointer events + `touch-action: none` on the strip
   drive it; a drag never counts as a tap-to-close (`suppressClick`). Also: Esc /
   click outside / ✕ close; ← → keys and (≥ `md` screens only) arrow buttons
-  step; the header shows `n / total`; the download button fetches a signed URL
-  with `download: <file name>` so the original name is kept. Only the current
+  step; the header shows `n / total`; the download button uses
+  `downloadAttachment()` (gotcha #14) so the original name is kept. Only the current
   picture and its two neighbours are loaded.
 - **Scrolling:** pictures grow the list after the message is laid out. The chat
   tracks whether the reader is near the bottom (`stickToBottomRef`) and, if so,
@@ -807,6 +832,8 @@ fresh stack:**
 
 ## Possible next steps (not yet done)
 
+- If PDFs also misbehave in the installed PWA, route them through
+  `downloadAttachment()` too (or an in-app viewer) instead of `window.open`
 - Message editing UI (the DB schema and RLS policies already support it —
   `edited_at` column, update policy scoped to the sender — just no UI wired
   up yet; deletion and replies are already shipped, see "Deleting messages"

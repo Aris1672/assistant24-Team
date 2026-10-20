@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { createClient } from "@/lib/supabase/client";
 import type { Attachment } from "@/lib/types";
-import { getSignedImageUrl } from "@/lib/attachments";
+import { downloadAttachment, getSignedImageUrl } from "@/lib/attachments";
 import { useLanguage } from "@/lib/i18n/LanguageProvider";
 
 // Swipe tuning.
@@ -123,20 +122,11 @@ export default function ImageViewer({
 
   async function handleDownload() {
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase.storage
-        .from("attachments")
-        .createSignedUrl(current.storage_path, 60, { download: current.file_name });
-      if (error || !data) throw error;
-      const a = document.createElement("a");
-      a.href = data.signedUrl;
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      await downloadAttachment(current);
     } catch (err) {
       console.error(err);
-      alert(t("downloadFailed"));
+      const detail = err instanceof Error && err.message ? `\n(${err.message})` : "";
+      alert(`${t("downloadFailed")}${detail}`);
     }
   }
 
