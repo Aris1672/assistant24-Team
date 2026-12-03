@@ -21,6 +21,12 @@ touch-emulation harness, not yet on a real phone. The Docker image is on Node 22
 download in-page instead of via a popup, which had silently failed in the
 installed PWA — verified working (gotcha #14).
 
+Shipped 2026-12-03: the message composer grows from one to eight visible
+lines, including wrapped text. Longer drafts scroll within the input. The
+composer shrinks as text is removed and returns to one line when cleared or
+sent. Press Shift+Enter for a new line and Enter to send. The eight-line cap
+and scrolling were confirmed in production after deployment.
+
 ---
 
 ## Live deployment reference
@@ -550,7 +556,7 @@ src/
   components/
     AppShell.tsx            — mobile-responsive shell: sidebar OR chat, never both on phones
     Sidebar.tsx             — conversation list, unread badges, new-chat modal, language switcher
-    ChatView.tsx            — message list, composer (arrow-icon send button), realtime subscription, replies, image layout
+    ChatView.tsx            — message list, autosizing composer (MAX_COMPOSER_ROWS), Realtime subscription, replies, image layout
     AttachmentLink.tsx      — signed download links for private files
     AttachmentImage.tsx     — image attachment drawn as a picture in the bubble (see Image previews below)
     ImageViewer.tsx         — full-screen viewer for a message's pictures (portal, Esc/arrows, download)
