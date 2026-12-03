@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { Channel, Message, Profile, Attachment } from "@/lib/types";
@@ -12,6 +12,8 @@ import { isImageAttachment } from "@/lib/attachments";
 import Avatar from "./Avatar";
 import CircuitBackground, { type CircuitBackgroundHandle } from "./CircuitBackground";
 import { useLanguage } from "@/lib/i18n/LanguageProvider";
+
+const MAX_COMPOSER_ROWS = 8;
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString(undefined, {
@@ -62,6 +64,45 @@ export default function ChatView({
     ? members.find((m) => m.id !== currentUserId)
     : undefined;
   const title = channel.is_dm ? otherMember?.display_name ?? t("directMessage") : `# ${channel.name}`;
+
+  const resizeComposer = useCallback(() => {
+    const textarea = textareaRef.current;
+    const messageList = scrollRef.current;
+    if (!textarea || !messageList) return;
+
+    const style = getComputedStyle(textarea);
+    const borderHeight = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const paddingHeight = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const maxHeight = MAX_COMPOSER_ROWS * parseFloat(style.lineHeight) + paddingHeight + borderHeight;
+    const previousHeight = textarea.offsetHeight;
+    const scrollTop = textarea.scrollTop;
+    const wasAtBottom = messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight <= 2;
+
+    // Measure the natural height so wrapped lines count and deleted text can shrink it.
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight + borderHeight, maxHeight)}px`;
+    textarea.scrollTop = scrollTop;
+
+    if (wasAtBottom && textarea.offsetHeight !== previousHeight) {
+      messageList.scrollTop = messageList.scrollHeight;
+    }
+  }, []);
+
+  useLayoutEffect(resizeComposer, [body, resizeComposer]);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    let width = textarea.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (textarea.offsetWidth === width) return;
+      width = textarea.offsetWidth;
+      resizeComposer();
+    });
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [resizeComposer]);
 
   useEffect(() => {
     setMessages(initialMessages);
@@ -580,7 +621,7 @@ export default function ChatView({
             }}
             rows={1}
             placeholder={t("writeMessage")}
-            className="flex-1 resize-none rounded-md border border-neutral-700 bg-neutral-800 px-3 py-2 text-base text-neutral-100 outline-none focus:border-indigo-500 md:text-sm"
+            className="min-w-0 flex-1 resize-none overflow-y-auto rounded-md border border-neutral-700 bg-neutral-800 px-3 py-2 text-base text-neutral-100 outline-none focus:border-indigo-500 md:text-sm"
           />
           <button
             type="submit"
